@@ -28,6 +28,7 @@ class CameraSession:
     READ_FAILURE_LOG_THRESHOLD = 3
     UNAVAILABLE_FRAME_TEXT = "NO SIGNAL"
     INITIAL_OPEN_WAIT_SEC = 1.5
+    INITIAL_FRAME_WAIT_SEC = 8.0
     COMMAND_FRAME_WAIT_SEC = 3.0
     PROP_COMMIT_DEBOUNCE_SEC = 0.4
     CAMERA_PROP_SPECS = [
@@ -881,6 +882,7 @@ class CameraSession:
                 "is_external": self.descriptor.is_external,
                 "connected": self.descriptor.connected,
                 "opened": self.opened,
+                "has_frame": self.latest_frame is not None,
                 "recording": self.recording is not None,
                 "width": self.config.width,
                 "height": self.config.height,

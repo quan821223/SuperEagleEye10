@@ -467,11 +467,14 @@ class CameraManager:
             self._save_alias_config()
         LOGGER.info("camera_manager_open_defaults changed=%s", changed)
 
+        default_candidates = []
         for slot_index in range(self.MAX_LOGICAL_CAMERAS):
             camera_id = self._slot_name(slot_index)
             descriptor = self.logical_slots.get(camera_id)
-            if descriptor is None or not descriptor.connected:
-                continue
+            if descriptor is not None and descriptor.connected:
+                default_candidates.append((camera_id, descriptor))
+
+        for candidate_index, (camera_id, descriptor) in enumerate(default_candidates):
             LOGGER.info(
                 "camera_default_open camera_id=%s device_index=%s friendly_name=%s",
                 camera_id,
@@ -479,14 +482,23 @@ class CameraManager:
                 descriptor.friendly_name,
             )
             status = self.open_camera(camera_id, refresh=False, wait_initial=True)
-            if status.get("opened"):
+            if status.get("opened") and status.get("has_frame"):
                 LOGGER.info("camera_manager_default_opened camera_id=%s", camera_id)
                 return
             LOGGER.warning(
-                "camera_default_open_no_frame camera_id=%s device_index=%s trying_next=true",
+                "camera_default_open_no_frame camera_id=%s device_index=%s opened=%s has_frame=%s trying_next=true",
                 camera_id,
                 descriptor.device_index,
+                status.get("opened"),
+                status.get("has_frame"),
             )
+            if candidate_index == len(default_candidates) - 1:
+                LOGGER.warning(
+                    "camera_default_open_pending_frame camera_id=%s device_index=%s keep_session_open=true",
+                    camera_id,
+                    descriptor.device_index,
+                )
+                return
             try:
                 self.close_camera(camera_id)
             except CommandError:
@@ -847,7 +859,7 @@ class CameraManager:
             descriptor = self._get_slot_descriptor(camera_id)
             session = self._create_session_locked(camera_id, descriptor)
         if wait_initial:
-            session.wait_for_initial_open()
+            session.wait_for_frame(CameraSession.INITIAL_FRAME_WAIT_SEC)
         LOGGER.info("camera_open_completed camera_id=%s wait_initial=%s", camera_id, wait_initial)
         return session.status()
 

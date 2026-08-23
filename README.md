@@ -100,6 +100,7 @@ Diagnostics:
 - `list_devices` shows discovered devices plus metadata such as `device_id`, `pnp_device_id`, `assigned_camera_id`, and `opened_camera_id`
 - hot-plug background refresh is silent during runtime; use `scan_devices` when you want a manual rescan result immediately
 - if camera streams look mismatched after hot-plug, use `refresh_cameras` to rescan and force opened sessions to reopen
+- startup waits for the first frame before treating the default camera as ready; if the last visible camera is enumerated but temporarily produces no frame, the session stays open and keeps retrying instead of closing the preview immediately
 
 ## Interactive Terminal Commands
 
@@ -249,7 +250,8 @@ Required fields:
 
 Successful payload:
 - full camera status object from the opened session
-- includes `camera_id`, `device_index`, `friendly_name`, `opened`, `recording`, `width`, `height`, `fps`
+- includes `camera_id`, `device_index`, `friendly_name`, `opened`, `has_frame`, `recording`, `width`, `height`, `fps`
+- `opened` means the capture backend opened; `has_frame` means the camera has produced an actual image frame
 
 Failure cases:
 - `CAMERA_BUSY` when the logical slot is already open

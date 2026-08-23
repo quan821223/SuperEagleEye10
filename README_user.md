@@ -162,7 +162,8 @@ open_output_folder
 
 成功時會回：
 - 這顆邏輯相機目前的完整狀態
-- 例如 `opened`、`recording`、`width`、`height`、`fps`
+- 例如 `opened`、`has_frame`、`recording`、`width`、`height`、`fps`
+- `opened` 代表 capture backend 已開啟；`has_frame` 代表已經真的取得畫面
 
 適合什麼時候用：
 - 預覽視窗被關掉後想重新打開
@@ -409,6 +410,7 @@ CAPTURE_SNAPSHOT [cam0|cam1|cam2|all]
 - `device_index`
 - `friendly_name`
 - `opened`
+- `has_frame`
 - `recording`
 - `width`
 - `height`
@@ -493,6 +495,7 @@ CAPTURE_SNAPSHOT [cam0|cam1|cam2|all]
 目前已知狀況：
 - 兩台同型號相機可能會因 Windows 或 OpenCV backend 導致畫面異常
 - `cam1` 在 `CAP_MSMF` 下可能失敗，runtime 會在讀流失敗後切換 backend 重試
+- 內建相機被關閉時，Windows 仍可能枚舉得到該裝置，但相機暫時沒有 frame；runtime 會保留最後一個可見相機的 session 持續 retry，不會因啟動時短暫無畫面就立刻關閉預覽視窗
 - 如果兩台相機共用同一個 USB hub，穩定性可能更差
 - 背景隨插隨拔刷新預設不會一直印出搜尋訊息；若要立刻確認新硬體，請手動輸入 `scan_devices`
 - 若畫面對應錯誤，請先用 `list_devices` 檢查，再用 `swap cam0 cam1`

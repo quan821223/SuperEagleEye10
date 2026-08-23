@@ -208,6 +208,7 @@
 <ul>
 <li><code>list</code> shows opened logical sessions</li>
 <li><code>list_devices</code> shows discovered devices plus metadata such as <code>device_id</code>, <code>pnp_device_id</code>, <code>assigned_camera_id</code>, and <code>opened_camera_id</code></li>
+<li>startup waits for the first frame before treating the default camera as ready; if the last visible camera is enumerated but temporarily produces no frame, the session stays open and keeps retrying instead of closing the preview immediately</li>
 </ul>
 <h2 id="interactive-terminal-commands">Interactive Terminal Commands</h2>
 <p>These commands are available only when running <code>SEE_1.0</code> directly in its console.</p>
@@ -345,7 +346,8 @@ through <code>ExecuteCameraCommand(CommandRequest)</code>.</p>
 <p>Successful payload:</p>
 <ul>
 <li>full camera status object from the opened session</li>
-<li>includes <code>camera_id</code>, <code>device_index</code>, <code>friendly_name</code>, <code>opened</code>, <code>recording</code>, <code>width</code>, <code>height</code>, <code>fps</code></li>
+<li>includes <code>camera_id</code>, <code>device_index</code>, <code>friendly_name</code>, <code>opened</code>, <code>has_frame</code>, <code>recording</code>, <code>width</code>, <code>height</code>, <code>fps</code></li>
+<li><code>opened</code> means the capture backend opened; <code>has_frame</code> means the camera has produced an actual image frame</li>
 </ul>
 <p>Failure cases:</p>
 <ul>
