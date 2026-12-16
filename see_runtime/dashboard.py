@@ -18,7 +18,7 @@ class CameraDashboard:
         ("停止錄影", "STOP_RECORD"),
     )
 
-    def __init__(self, root, router):
+    def __init__(self, root, router, open_version_info):
         self.router = router
         self.window = Toplevel(root)
         self.window.withdraw()
@@ -29,7 +29,13 @@ class CameraDashboard:
 
         content = ttk.Frame(self.window, padding=20)
         content.pack(fill="both", expand=True)
-        ttk.Label(content, text="相機控制", font=("Microsoft JhengHei UI", 18, "bold")).pack(anchor="w")
+        heading = ttk.Frame(content)
+        heading.pack(fill="x")
+        ttk.Label(heading, text="相機控制", font=("Microsoft JhengHei UI", 18, "bold")).pack(side="left")
+        ttk.Button(
+            heading, text="版本資訊",
+            command=lambda: open_version_info(router.runtime_info.get("version", "unknown")),
+        ).pack(side="right")
         self.connection = ttk.Label(content, padding=(0, 4, 0, 14))
         self.connection.pack(anchor="w")
 

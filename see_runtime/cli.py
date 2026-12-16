@@ -95,6 +95,7 @@ def print_cli_help() -> None:
     rows = [
         ("help | ? | commands", "Show this command reference."),
         ("GUI", "Open or bring forward the camera dashboard."),
+        ("version", "Show the installed version and check GitHub for updates."),
         ("status", "Show runtime connection status."),
         ("list", "List opened logical cameras."),
         ("list_devices", "List discovered camera indexes, friendly names, and current bindings."),
@@ -206,6 +207,12 @@ def cli_loop(router: CommandRouter):
         if not line:
             continue
         lowered_line = line.lower()
+        if lowered_line == "version":
+            current_version = router.runtime_info.get("version", "unknown")
+            print(f"SuperEagleEye {current_version}")
+            if not router.camera_manager.controls_ui.open_version_info(current_version):
+                print("Unable to open version information. Check the runtime log for details.")
+            continue
         if lowered_line == "gui":
             if not router.camera_manager.controls_ui.open_dashboard(router):
                 print("Unable to open GUI. Check the runtime log for details.")
