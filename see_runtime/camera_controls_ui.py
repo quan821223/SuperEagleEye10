@@ -2,9 +2,12 @@
 that module never has to import a GUI toolkit. See `doc/camera-controls-ui.md`.
 """
 
+import logging
 import queue
 import threading
 from typing import Dict, Optional, Tuple
+
+LOGGER = logging.getLogger("SuperEagleEye")
 
 
 class CameraControlsUI:
@@ -28,6 +31,8 @@ class CameraControlsUI:
         self._root = None
         self._panels: Dict[str, object] = {}
         self._ready_event = threading.Event()
+        self._dashboard = None
+        self._dashboard_requested = threading.Event()
 
     def start(self) -> None:
         if self._thread is not None:
@@ -37,7 +42,7 @@ class CameraControlsUI:
         self._ready_event.wait(timeout=5)
 
     def stop(self) -> None:
-        if self._thread is None:
+        if self._thread is None or not self._thread.is_alive():
             return
         self._queue.put(("shutdown", None))
         self._thread.join(timeout=3)
@@ -48,18 +53,38 @@ class CameraControlsUI:
     def close_panel(self, camera_id: str) -> None:
         self._queue.put(("close", camera_id))
 
+    def open_dashboard(self, router) -> bool:
+        if self._root is None or self._thread is None or not self._thread.is_alive():
+            return False
+        if not self._dashboard_requested.is_set():
+            self._dashboard_requested.set()
+            self._queue.put(("dashboard", router))
+        return True
+
     # --- Tk thread only below this point -----------------------------
 
     def _run(self) -> None:
-        import tkinter as tk
+        try:
+            import tkinter as tk
 
+            root = tk.Tk()
+        except Exception:
+            LOGGER.exception("camera_ui_initialization_failed")
+            self._ready_event.set()
+            return
         self._tk = tk
-        root = tk.Tk()
         root.withdraw()
         self._root = root
         self._ready_event.set()
         root.after(self.QUEUE_POLL_INTERVAL_MS, self._drain_queue)
-        root.mainloop()
+        try:
+            root.mainloop()
+        finally:
+            if self._dashboard is not None:
+                self._dashboard.stop()
+                self._dashboard = None
+            root.destroy()
+            self._root = None
 
     def _drain_queue(self) -> None:
         try:
@@ -69,6 +94,16 @@ class CameraControlsUI:
                     self._open_panel_on_tk_thread(payload)
                 elif action == "close":
                     self._close_panel_on_tk_thread(payload)
+                elif action == "dashboard":
+                    self._dashboard_requested.clear()
+                    try:
+                        if self._dashboard is None:
+                            from see_runtime.dashboard import CameraDashboard
+
+                            self._dashboard = CameraDashboard(self._root, payload)
+                        self._dashboard.show()
+                    except Exception:
+                        LOGGER.exception("camera_dashboard_open_failed", extra={"console": True})
                 elif action == "shutdown":
                     for camera_id in list(self._panels):
                         self._close_panel_on_tk_thread(camera_id)

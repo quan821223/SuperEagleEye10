@@ -94,6 +94,7 @@ def parse_cli_line(line: str) -> Tuple[str, str, Dict[str, object], bool]:
 def print_cli_help() -> None:
     rows = [
         ("help | ? | commands", "Show this command reference."),
+        ("GUI", "Open or bring forward the camera dashboard."),
         ("status", "Show runtime connection status."),
         ("list", "List opened logical cameras."),
         ("list_devices", "List discovered camera indexes, friendly names, and current bindings."),
@@ -205,6 +206,10 @@ def cli_loop(router: CommandRouter):
         if not line:
             continue
         lowered_line = line.lower()
+        if lowered_line == "gui":
+            if not router.camera_manager.controls_ui.open_dashboard(router):
+                print("Unable to open GUI. Check the runtime log for details.")
+            continue
         if lowered_line in {"help", "?", "commands"}:
             print_cli_help()
             continue

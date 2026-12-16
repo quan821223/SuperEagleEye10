@@ -21,14 +21,12 @@ class See10Service(pb2_grpc.SC_communication_gRPCServicer):
 
     def Heartbeat(self, request, context):
         try:
-            LOGGER.info("grpc_heartbeat_request client_id=%s", request.client_id)
             payload = self.router.heartbeat(request.client_id, request.auth_token)
         except CommandError as exc:
             context.set_code(grpc.StatusCode.UNAUTHENTICATED)
             context.set_details(exc.message)
             LOGGER.warning("grpc_heartbeat_failed client_id=%s code=%s message=%s", request.client_id, exc.code, exc.message)
             return pb2.HeartbeatResponse(connected=False, ack=b"", server_time=current_millis(), message=exc.message)
-        LOGGER.info("grpc_heartbeat_response client_id=%s connected=%s", request.client_id, True)
         return pb2.HeartbeatResponse(
             connected=True,
             ack=ACK_BYTES,
@@ -78,7 +76,7 @@ class See10Service(pb2_grpc.SC_communication_gRPCServicer):
         try:
             self.router.validate_auth(request.auth_token)
             args = parse_json_dict(request.args_json)
-            LOGGER.info(
+            LOGGER.debug(
                 "grpc_query_request request_id=%s query=%s camera_id=%s args_json=%s",
                 request.request_id,
                 request.query,
@@ -94,7 +92,7 @@ class See10Service(pb2_grpc.SC_communication_gRPCServicer):
             LOGGER.warning("grpc_query_failed request_id=%s code=%s message=%s", request.request_id, exc.code, exc.message)
         payload_json = json.dumps(result["payload"], ensure_ascii=False)
         response_frame = build_query_frame(request.request_id, request.query, result["code"], payload_json)
-        LOGGER.info(
+        LOGGER.debug(
             "grpc_query_response request_id=%s success=%s code=%s message=%s",
             request.request_id,
             result["success"],

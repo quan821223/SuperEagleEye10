@@ -33,6 +33,7 @@ LEGACY_SECRET_PATH = Path(__file__).resolve().parent / SHARED_SECRET_FILE_NAME
 
 def basic_options():
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    parser.add_argument("--gui", action="store_true", help="Open the camera dashboard at startup.")
     parser.add_argument("--frame_width", type=int, default=640, help="Output video frame width in pixels.")
     parser.add_argument("--frame_height", type=int, default=480, help="Output video frame height in pixels.")
     parser.add_argument("--frame_rate", type=int, default=20, help="Frames per second (FPS) for the output video.")
@@ -132,6 +133,8 @@ def main():
     grpc_controller.start()
 
     try:
+        if opt.gui and not controls_ui.open_dashboard(router):
+            LOGGER.error("Unable to open GUI. Check the runtime log for details.", extra={"console": True})
         run_until_shutdown(router)
     finally:
         router.shutdown()

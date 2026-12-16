@@ -1,6 +1,6 @@
 [project]
 name = "super-eagle-eye"
-version = "1.4.2"
+version = "1.5.0"
 description = "SuperEagleEye SEE_1.0 camera runtime"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

@@ -37,7 +37,7 @@
   - `numpy==2.4.3`
   - `py7zr==1.1.3`
 - `protobuf` and `grpcio-tools` are locked intentionally because generated files such as `SC_communication_gRPC_pb2.py` are sensitive to protobuf runtime/codegen compatibility.
-- `build_SuperEagleEye.ps1` runs `py -3 -m uv sync --frozen` before packaging and then invokes PyInstaller through `py -3 -m uv run pyinstaller`.
+- `build_SuperEagleEye.ps1` runs `uv sync --locked --python 3.12` before packaging and builds from the committed `SuperEagleEye.spec`.
 - If `UV_CACHE_DIR` is not already set, the build script points uv cache to `.uv-cache` under the project root. This avoids permission issues on locked-down Windows accounts and the folder is ignored by git.
 - `build_SuperEagleEye.bat` remains the stable Windows entry point and continues to call the PowerShell script.
 - Packaging output 會被複製到固定 runtime folder：`dist\SuperEagleEye_dist`。
@@ -50,13 +50,7 @@
 
 ## Build Commands
 
-First-time setup on a machine without uv:
-
-```powershell
-py -3 -m pip install uv
-```
-
-Package the runtime:
+Run the batch file to package the runtime. It uses `uv` from PATH or installs it under `.uv-cache\build-tools` using the available `python.exe` and pip. On first use, uv can download Python 3.12 and the locked packages.
 
 ```powershell
 .\build_SuperEagleEye.bat
@@ -83,11 +77,11 @@ SuperEagleEye_dist\
 The PowerShell script performs the locked environment sync and PyInstaller build:
 
 ```powershell
-py -3 -m uv sync --frozen
-py -3 -m uv run pyinstaller ...
+uv sync --locked --python 3.12
+uv run --no-sync pyinstaller --noconfirm --clean --distpath build\__dist --workpath build SuperEagleEye.spec
 ```
 
-When dependency versions intentionally change, update `pyproject.toml`, run `py -3 -m uv lock`, and commit both `pyproject.toml` and `uv.lock`.
+When dependency versions intentionally change, update `pyproject.toml`, run `uv lock`, and commit both `pyproject.toml` and `uv.lock`.
 
 ## Build Workflow
 
@@ -95,28 +89,21 @@ When dependency versions intentionally change, update `pyproject.toml`, run `py 
 
 1. Resolve the repository folder from `%~dp0`.
 2. Verify `build_SuperEagleEye.ps1` exists beside the batch file.
-3. Run the PowerShell script with `powershell -ExecutionPolicy Bypass -File`.
+3. Run the PowerShell script with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`.
 4. Stop with an error if the PowerShell build fails.
-5. Print the dist folder, executable path, executable list, and archive list.
+5. Print the executable and archive paths.
 
 `build_SuperEagleEye.ps1` performs the package build:
 
 1. Read `version.json` and verify the runtime version is present.
-2. Set `.uv-cache` under the project root as `UV_CACHE_DIR` when no cache directory is already configured.
-3. Verify Python 3 and uv are available.
-4. Run `py -3 -m uv sync --frozen` so the build uses the locked dependency set from `uv.lock`.
-5. Remove old build output and the current `dist\SuperEagleEye_dist` folder.
-6. Remove the generated PyInstaller spec file when it exists.
-7. Run PyInstaller through `py -3 -m uv run pyinstaller` into `build\__dist\SuperEagleEye`.
-8. Keep `build\__dist\SuperEagleEye\SuperEagleEye.exe` unchanged.
-9. Copy `version.json` into the temporary runtime folder.
-10. Copy the temporary runtime folder into `dist\SuperEagleEye_dist`.
-11. Copy the temporary runtime folder into `build\__package\SuperEagleEye_dist`.
-12. Create `dist\SuperEagleEye_dist.7z` from that package folder.
+2. Use the project's `.uv-cache` for the uv cache and managed Python installations unless these paths are already configured.
+3. Locate uv and synchronize the Python 3.12 environment using `uv.lock`.
+4. Run PyInstaller into `build\__dist\SuperEagleEye`.
+5. Copy `version.json` and `camera_map.json` next to the executable.
+6. Create a staged archive, then publish the runtime folder and archive under `dist`.
 
 ## Independent Test Strategy
 
-- 執行 `py -3 -m uv sync --frozen`。
 - 執行 build script。
 - 確認 packaged output 包含 `SuperEagleEye.exe`、proto generated files、camera map、version。
 - 從 packaged folder 啟動並確認 log path。

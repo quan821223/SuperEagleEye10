@@ -2,32 +2,26 @@
 
 This document describes how `SEE` is deployed with `SuperCarter`.
 
-## 1. Standard Publish Deployment
+## 1. Build the runtime
 
 This is the default deployment path for release builds.
 
 Flow:
-1. Run `build_SuperEagleEye.ps1` in the repository root.
-2. The script packages `SuperEagleEye.py` with PyInstaller into a temporary `SuperEagleEye.exe`.
-3. The script renames the executable to `SuperEagleEye_v{version}.exe` and copies the packaged runtime into `dist\SuperEagleEye_v{version}_dist`.
-4. The script creates `dist\SuperEagleEye_v{version}_dist.7z` with a versioned top-level folder and no unversioned executable copy.
+1. Run `build_SuperEagleEye.bat` in the repository root.
+2. The build creates `dist\SuperEagleEye_dist` and `dist\SuperEagleEye_dist.7z`. The archive contains the same runtime folder.
 
 Relevant files:
 - `build_SuperEagleEye.ps1`
 - `SuperEagleEye.py`
 - `SuperCarter.csproj`
 
-## 2. Local Override Deployment
+## 2. Deploy to SuperCarter
 
-This is the preferred path when testing a newer SEE runtime without republishing the full `SuperCarter` package.
+For a build or publish, put the complete `SuperEagleEye_dist` folder under `tools` beside `SuperCarter.csproj`. The project copies its contents into `dist\SuperEagleEye_dist` under the application output folder.
 
-Place the runtime under:
+To update an existing installation, close SuperCarter and its camera runtime, then replace the `dist\SuperEagleEye_dist` folder beside the installed SuperCarter executable. Keep `SuperEagleEye.exe`, `_internal`, `version.json`, and `camera_map.json` together. If the installation has a customized camera map, save it before updating.
 
-```text
-%LOCALAPPDATA%\SEE\runtime\SuperEagleEye\
-```
-
-At startup, `SuperCarter` prefers this external runtime over the bundled publish copy.
+After restarting SuperCarter, check the new `runtime_version` and `base_dir` values. In the SEE terminal, enter `GUI` to open the camera dashboard.
 
 ## 3. Development Run
 
@@ -41,10 +35,7 @@ This is for development and debugging, not the standard release deployment path.
 
 ## Runtime Resolution Order
 
-`SuperCarter` resolves SEE in this order:
-
-1. `%LOCALAPPDATA%\SEE\runtime\SuperEagleEye\SuperEagleEye_v{version}.exe`
-2. `<SuperCarter publish>\config\SuperEagleEye\SuperEagleEye_v{version}.exe`
+`SuperCarter` resolves SEE relative to its own application folder at `dist\SuperEagleEye_dist\SuperEagleEye.exe`.
 
 ## Shared Secret
 
@@ -62,10 +53,4 @@ Current fields:
 - `runtime_name`
 - `version`
 - `min_see_version`
-
-## Recommended Usage
-
-- Use publish deployment for normal release delivery.
-- Use local override deployment for testing a new SEE runtime quickly.
-- Use direct Python execution only for development and debugging.
 

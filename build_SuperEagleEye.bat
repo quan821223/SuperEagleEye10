@@ -10,7 +10,7 @@ if not exist "%PS1_PATH%" (
 )
 
 echo [SEE] Building SuperEagleEye runtime...
-powershell -ExecutionPolicy Bypass -File "%PS1_PATH%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PS1_PATH%"
 if errorlevel 1 (
     echo [SEE][ERROR] Build failed.
     exit /b 1
@@ -18,10 +18,6 @@ if errorlevel 1 (
 
 echo [SEE] Build complete.
 set "SEE_DIST_DIR=%SCRIPT_DIR%dist\SuperEagleEye_dist"
-call echo [SEE] Output: %%SEE_DIST_DIR%%
-call echo [SEE] Executable: %%SEE_DIST_DIR%%\SuperEagleEye.exe
-echo [SEE] Executables:
-if defined SEE_DIST_DIR call dir /b "%%SEE_DIST_DIR%%\SuperEagleEye*.exe"
-echo [SEE] Archives:
-dir /b "%SCRIPT_DIR%dist\SuperEagleEye*.7z"
+echo [SEE] Executable: "%SEE_DIST_DIR%\SuperEagleEye.exe"
+echo [SEE] Archive: "%SCRIPT_DIR%dist\SuperEagleEye_dist.7z"
 exit /b 0

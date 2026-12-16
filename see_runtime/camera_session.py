@@ -16,7 +16,7 @@ import numpy as np
 from see_runtime.bootstrap import cv2
 from see_runtime.camera_models import CameraConfig, CameraDescriptor, RecordingSession, dated_output_dir, dated_output_path, file_timestamp_with_millis
 from see_runtime.constants import SESSION_LOCK_TIMEOUT_SEC
-from see_runtime.dshow_camera_control import DirectShowPropertyController, _DSHOW_CONTROL_AVAILABLE, comtypes, find_dshow_video_filter
+from see_runtime import dshow_camera_control
 from see_runtime.errors import CommandError, acquired_lock
 from see_runtime.protocol_utils import coerce_int
 
@@ -83,7 +83,7 @@ class CameraSession:
         self._camera_prop_pending_commit_at: Optional[float] = None
         self._capture_reopen_requested = False
         self._unavailable_logged = False
-        self._dshow_control: Optional["DirectShowPropertyController"] = None
+        self._dshow_control: Optional["dshow_camera_control.DirectShowPropertyController"] = None
         self._dshow_available: Optional[bool] = None
         self._panel_pending_values: Dict[str, int] = {}
         self._panel_value_lock = threading.Lock()
@@ -155,7 +155,7 @@ class CameraSession:
 
         backend_candidates = self._backend_candidates()
         for candidate_index, (backend, backend_name) in enumerate(backend_candidates):
-            LOGGER.info(
+            LOGGER.debug(
                 "camera_open_attempt camera_id=%s device_index=%s backend=%s",
                 self.camera_id,
                 self.descriptor.device_index,
@@ -400,15 +400,15 @@ class CameraSession:
         the resulting controller is only ever used on that same thread)."""
         if self._dshow_available is not None:
             return self._dshow_available
-        if not _DSHOW_CONTROL_AVAILABLE:
+        if not dshow_camera_control._DSHOW_CONTROL_AVAILABLE:
             self._dshow_available = False
             return False
         try:
-            comtypes.CoInitialize()
-            base_filter = find_dshow_video_filter(self.descriptor.friendly_name, self.descriptor.device_index)
+            dshow_camera_control.comtypes.CoInitialize()
+            base_filter = dshow_camera_control.find_dshow_video_filter(self.descriptor.friendly_name, self.descriptor.device_index)
             if base_filter is None:
                 raise RuntimeError("no matching DirectShow video input device found")
-            controller = DirectShowPropertyController(base_filter)
+            controller = dshow_camera_control.DirectShowPropertyController(base_filter)
             for spec in self.CAMERA_PROP_SPECS:
                 name = spec["name"]
                 range_min, range_max, _step, default, _caps = controller.get_range(name)

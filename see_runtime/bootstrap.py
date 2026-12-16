@@ -27,9 +27,12 @@ os.environ.setdefault("OPENCV_VIDEOIO_DEBUG", "0")
 import cv2
 
 try:
-    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
+    cv2.setLogLevel(0)
 except AttributeError:
-    pass
+    try:
+        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
+    except AttributeError:
+        pass
 
 from see_runtime.constants import PROTO_FILE_NAME
 from see_runtime.shell_utils import _decode_shell_output

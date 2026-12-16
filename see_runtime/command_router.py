@@ -57,7 +57,6 @@ class CommandRouter:
         self.last_see_seen = time.time()
         self.connection_state = "connected"
         result = {"connected": True, "client_id": client_id, "ack_hex": bytes_to_hex(ACK_BYTES)}
-        LOGGER.info("grpc_heartbeat client_id=%s connected=%s", client_id, result["connected"])
         return result
 
     def _connection_monitor_loop(self) -> None:
@@ -68,7 +67,7 @@ class CommandRouter:
             else:
                 self.connection_state = "connected"
             if self.connection_state != last_state:
-                LOGGER.info("grpc_connection_state_changed state=%s", self.connection_state)
+                LOGGER.info("grpc_connection_state_changed state=%s", self.connection_state, extra={"console": True})
                 last_state = self.connection_state
             time.sleep(1.0)
 
@@ -127,7 +126,7 @@ class CommandRouter:
     def query(self, query_name: str, camera_id: str = "cam0", args: Optional[Dict[str, object]] = None, source: str = "cli") -> Dict[str, object]:
         args = args or {}
         normalized = query_name.strip().upper()
-        LOGGER.info(
+        LOGGER.debug(
             "query_requested source=%s query=%s camera_id=%s args=%s",
             source,
             normalized,
@@ -143,7 +142,7 @@ class CommandRouter:
                 "payload": payload,
                 "source": source,
             }
-            LOGGER.info("query_completed query=%s camera_id=%s code=%s", normalized, camera_id or "cam0", result["code"])
+            LOGGER.debug("query_completed query=%s camera_id=%s code=%s", normalized, camera_id or "cam0", result["code"])
             return result
         except CommandError as exc:
             result = {
@@ -235,13 +234,16 @@ class CommandRouter:
             output_dir = dated_output_dir(self.camera_manager.output_dir.resolve())
             output_dir.mkdir(parents=True, exist_ok=True)
             opened = False
-            if source.lower() == "cli":
+            if source.lower() in {"cli", "gui"}:
                 try:
                     os.startfile(str(output_dir))
                     opened = True
                 except Exception as exc:
                     raise CommandError("INTERNAL_ERROR", f"Failed to open output folder '{output_dir}': {exc}") from exc
-            print(f"[SuperEagleEye] output folder: {output_dir}")
+            if source.lower() == "cli":
+                print(f"[SuperEagleEye] output folder: {output_dir}")
+            else:
+                LOGGER.info("output_folder path=%s", output_dir)
             return {
                 "output_dir": str(output_dir),
                 "actual_path": str(output_dir),

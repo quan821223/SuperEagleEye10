@@ -7,10 +7,10 @@ import logging
 import os
 import sys
 import threading
+import time
 import uuid
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
-from typing import Tuple
 
 from see_runtime.constants import APP_RUNTIME_DIR, SHARED_SECRET_ENV_VAR, SINGLE_INSTANCE_MUTEX_NAME
 from see_runtime.runtime_paths import build_runtime_log_path, normalize_instance_id, runtime_secret_path
@@ -44,33 +44,42 @@ class _LoggerStream:
             self.logger.log(self.level, line, extra={"console": True})
 
 
-class _ConsoleVisibilityFilter(logging.Filter):
-    """Console handler filter.
+class _RetryLogFilter(logging.Filter):
+    """Keep the first report and one reminder per minute for recurring failures."""
 
-    Only records explicitly marked ``console=True`` (interactive CLI output
-    via `_LoggerStream`, or a `LOGGER.*` call tagged `extra={"console": True}`)
-    reach the console. Everything else still reaches the file handler, which
-    has no filter attached. A small set of legacy prefixes keep their
-    original "print once per runtime" behavior for backward compatibility.
-    """
+    EVENTS = {
+        "grpc_heartbeat_failed", "grpc_query_failed", "grpc_execute_failed",
+        "camera_open_failed", "camera_open_exhausted", "camera_open_retry",
+        "camera_open_retry_exhausted", "camera_opened", "camera_reopened",
+        "camera_preview_opened", "camera_preview_recovered", "camera_frame_read_failed",
+        "camera_unavailable", "camera_unavailable_window_error",
+        "camera_property_apply_native_failed", "camera_property_apply_failed",
+        "camera_presence_changed", "windows_device_query_devices",
+        "camera_discovery_changed", "camera_hotplug_change_detected",
+        "camera_hotplug_refresh_failed", "camera_hotplug_refresh_skipped",
+        "camera_hotplug_query_debounced", "windows_device_query_failed",
+        "windows_device_query_empty", "windows_device_query_non_list", "windows_device_query_timeout",
+        "windows_device_query_exception", "camera_probe_unopened",
+        "camera_probe_cv_error", "camera_probe_exception",
+    }
 
-    def __init__(self, once_prefixes: Tuple[str, ...]):
+    def __init__(self):
         super().__init__()
-        self.once_prefixes = once_prefixes
-        self._seen: set[str] = set()
+        self._last_logged = {}
         self._lock = threading.Lock()
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if getattr(record, "console", False):
+        template = str(record.msg).split(maxsplit=2)
+        if not template or template[0] not in self.EVENTS:
             return True
-        message = record.getMessage()
-        key = next((prefix for prefix in self.once_prefixes if message.startswith(prefix)), None)
-        if key is None:
-            return False
+        # Camera identifiers come from the runtime's fixed set of logical slots.
+        camera_id = record.args[0] if len(template) > 1 and template[1] == "camera_id=%s" else None
+        key = (template[0], camera_id)
         with self._lock:
-            if key in self._seen:
+            now = time.monotonic()
+            if now - self._last_logged.get(key, float("-inf")) < 60:
                 return False
-            self._seen.add(key)
+            self._last_logged[key] = now
             return True
 
 
@@ -78,7 +87,13 @@ def configure_runtime_logging(instance_id: str, grpc_port: int) -> Path:
     log_path = build_runtime_log_path(instance_id, grpc_port)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logger = LOGGER
-    logger.handlers.clear()
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+        handler.close()
+    for log_filter in logger.filters[:]:
+        if isinstance(log_filter, _RetryLogFilter):
+            logger.removeFilter(log_filter)
+    logger.addFilter(_RetryLogFilter())
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
@@ -96,20 +111,12 @@ def configure_runtime_logging(instance_id: str, grpc_port: int) -> Path:
     file_handler.setLevel(logging.INFO)
     logger.addHandler(file_handler)
 
-    console_handler = logging.StreamHandler(sys.__stdout__)
-    console_handler.setFormatter(formatter)
-    console_handler.setLevel(logging.INFO)
-    console_handler.addFilter(
-        _ConsoleVisibilityFilter(
-            (
-                "grpc_connection_state_changed",
-                "grpc_heartbeat_request",
-                "grpc_heartbeat_response",
-                "grpc_heartbeat client_id=",
-            )
-        )
-    )
-    logger.addHandler(console_handler)
+    if sys.__stdout__ is not None:
+        console_handler = logging.StreamHandler(sys.__stdout__)
+        console_handler.setFormatter(formatter)
+        console_handler.setLevel(logging.INFO)
+        console_handler.addFilter(lambda record: getattr(record, "console", False))
+        logger.addHandler(console_handler)
 
     sys.stdout = _LoggerStream(logger, logging.INFO)
     sys.stderr = _LoggerStream(logger, logging.ERROR)
