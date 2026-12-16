@@ -1,141 +1,89 @@
 $ErrorActionPreference = "Stop"
 
-function Invoke-Step
-{
-    param(
-        [Parameter(Mandatory = $true)]
-        [scriptblock]$Command,
-        [Parameter(Mandatory = $true)]
-        [string]$ErrorMessage
-    )
-
+function Invoke-Step {
+    param([scriptblock]$Command, [string]$ErrorMessage)
     & $Command
-    if ($LASTEXITCODE -ne 0)
-    {
+    if ($LASTEXITCODE -ne 0) {
         throw "$ErrorMessage (exit code: $LASTEXITCODE)"
     }
 }
 
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$projectRoot = $root
+$root = $PSScriptRoot
 $buildRoot = Join-Path $root "build"
 $tempDistRoot = Join-Path $buildRoot "__dist"
-$packageRoot = Join-Path $buildRoot "__package"
-$specPath = Join-Path $root "SuperEagleEye.spec"
-$distRoot = Join-Path $projectRoot "dist"
-$legacyPublishRuntimeRoot = Join-Path $projectRoot "dist\SuperEagleEye_dist"
-$legacyToolsRuntimeRoot = Join-Path $projectRoot "tools\SuperEagleEye_dist"
+$distRoot = Join-Path $root "dist"
+$distName = "SuperEagleEye_dist"
+$publishRuntimeRoot = Join-Path $distRoot $distName
+$archivePath = Join-Path $distRoot "$distName.7z"
 $versionPath = Join-Path $root "version.json"
-
-if (-not (Test-Path $versionPath))
-{
-    throw "version.json not found."
-}
-
-$runtimeVersion = (Get-Content -Raw -Path $versionPath | ConvertFrom-Json).version
-if ([string]::IsNullOrWhiteSpace($runtimeVersion))
-{
+if ([string]::IsNullOrWhiteSpace((Get-Content -Raw -LiteralPath $versionPath | ConvertFrom-Json).version)) {
     throw "version.json does not contain a valid version."
 }
-$distFolderName = "SuperEagleEye_dist"
-$publishRuntimeRoot = Join-Path $distRoot $distFolderName
-$archiveName = "$distFolderName.7z"
-$archivePath = Join-Path $distRoot $archiveName
-$legacyVersionedRuntimeRoots = @()
-$legacyVersionedArchivePaths = @()
-if (Test-Path $distRoot)
-{
-    $legacyVersionedRuntimeRoots = @(Get-ChildItem -LiteralPath $distRoot -Directory -Filter "SuperEagleEye_v*_dist" | Select-Object -ExpandProperty FullName)
-    $legacyVersionedArchivePaths = @(Get-ChildItem -LiteralPath $distRoot -File -Filter "SuperEagleEye_v*_dist.7z" | Select-Object -ExpandProperty FullName)
+
+$localCache = Join-Path $root ".uv-cache"
+if (-not $env:UV_CACHE_DIR) {
+    $env:UV_CACHE_DIR = $localCache
+}
+if (-not $env:UV_PYTHON_INSTALL_DIR) {
+    $env:UV_PYTHON_INSTALL_DIR = Join-Path $localCache "python"
 }
 
-if (-not $env:UV_CACHE_DIR)
-{
-    $env:UV_CACHE_DIR = Join-Path $projectRoot ".uv-cache"
-}
-
-Push-Location $root
-
-Invoke-Step -Command { py -3 --version } -ErrorMessage "Python 3 is required but was not found by the Windows py launcher"
-Invoke-Step -Command { py -3 -m uv --version } -ErrorMessage "uv is required but was not found. Install it with: py -3 -m pip install uv"
-Invoke-Step -Command { py -3 -m uv sync --frozen } -ErrorMessage "Failed to synchronize the locked Python environment"
-
-foreach ($path in @($buildRoot, $publishRuntimeRoot, $legacyPublishRuntimeRoot, $legacyToolsRuntimeRoot) + $legacyVersionedRuntimeRoots)
-{
-    if (Test-Path $path)
-    {
-        Remove-Item -LiteralPath $path -Recurse -Force
+$uv = Get-Command uv.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($uv) {
+    $uvPath = $uv.Source
+} else {
+    $uvTools = Join-Path $localCache "build-tools"
+    $uvPath = Join-Path $uvTools "bin\uv.exe"
+    if (-not (Test-Path -LiteralPath $uvPath -PathType Leaf)) {
+        $python = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $python) {
+            throw "Install uv and add it to PATH, or add a working Python with pip to PATH."
+        }
+        Invoke-Step -Command { & $python.Source -m pip install --no-cache-dir --target $uvTools uv } `
+            -ErrorMessage "Failed to install uv in .uv-cache\build-tools"
+        if (-not (Test-Path -LiteralPath $uvPath -PathType Leaf)) {
+            throw "uv was installed but its executable was not found at $uvPath."
+        }
     }
 }
 
-foreach ($path in $legacyVersionedArchivePaths)
-{
-    if (Test-Path $path)
-    {
-        Remove-Item -LiteralPath $path -Force
+Push-Location -LiteralPath $root
+try {
+    Invoke-Step -Command { & $uvPath sync --locked --python 3.12 } `
+        -ErrorMessage "Failed to synchronize the locked Python 3.12 environment"
+    Invoke-Step -Command {
+        & $uvPath run --no-sync pyinstaller --noconfirm --clean --distpath $tempDistRoot --workpath $buildRoot SuperEagleEye.spec
+    } -ErrorMessage "PyInstaller build failed"
+
+    $tempRuntimeRoot = Join-Path $tempDistRoot "SuperEagleEye"
+    $tempExePath = Join-Path $tempRuntimeRoot "SuperEagleEye.exe"
+    if (-not (Test-Path -LiteralPath $tempExePath -PathType Leaf)) {
+        throw "PyInstaller did not produce $tempExePath."
     }
+
+    Copy-Item -LiteralPath $versionPath, (Join-Path $root "camera_map.json") -Destination $tempRuntimeRoot -Force
+    $stagedArchive = Join-Path $buildRoot "$distName.7z"
+    Invoke-Step -Command {
+        & $uvPath run --no-sync python -c "import sys; import py7zr; z = py7zr.SevenZipFile(sys.argv[1], 'w', filters=[{'id': py7zr.FILTER_COPY}]); z.writeall(sys.argv[2], arcname=sys.argv[3]); z.close()" $stagedArchive $tempRuntimeRoot $distName
+    } -ErrorMessage "Failed to create 7z package"
+
+    foreach ($directory in @($distRoot, $publishRuntimeRoot)) {
+        if ((Test-Path -LiteralPath $directory) -and
+            ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Build output directory must not be a junction or symlink: $directory"
+        }
+    }
+    New-Item -ItemType Directory -Path $distRoot -Force | Out-Null
+    if (Test-Path -LiteralPath $publishRuntimeRoot) {
+        $resolvedPublishRoot = (Resolve-Path -LiteralPath $publishRuntimeRoot).Path
+        if ($resolvedPublishRoot -ne $publishRuntimeRoot) {
+            throw "Unexpected build output directory: $resolvedPublishRoot"
+        }
+        Remove-Item -LiteralPath $resolvedPublishRoot -Recurse -Force
+    }
+    Copy-Item -LiteralPath $tempRuntimeRoot -Destination $publishRuntimeRoot -Recurse
+    Copy-Item -LiteralPath $stagedArchive -Destination $archivePath -Force
 }
-
-if (Test-Path $specPath)
-{
-    Remove-Item -LiteralPath $specPath -Force
+finally {
+    Pop-Location
 }
-
-Invoke-Step -Command {
-    py -3 -m uv run pyinstaller `
-      --noconfirm `
-      --clean `
-      --onedir `
-      --console `
-      --distpath "$tempDistRoot" `
-      --name SuperEagleEye `
-      --add-data "SC_communication_gRPC.proto;." `
-      --add-data "SC_communication_gRPC_pb2.py;." `
-      --add-data "SC_communication_gRPC_pb2_grpc.py;." `
-      --add-data "camera_map.json;." `
-      --add-data "version.json;." `
-      SuperEagleEye.py
-} -ErrorMessage "PyInstaller build failed"
-
-$tempRuntimeRoot = Join-Path $tempDistRoot "SuperEagleEye"
-$tempExePath = Join-Path $tempRuntimeRoot "SuperEagleEye.exe"
-
-if (-not (Test-Path $tempExePath))
-{
-    throw "PyInstaller completed without producing build\__dist\SuperEagleEye\SuperEagleEye.exe"
-}
-
-Copy-Item $versionPath (Join-Path $tempRuntimeRoot "version.json") -Force
-New-Item -ItemType Directory -Path $publishRuntimeRoot -Force | Out-Null
-Copy-Item (Join-Path $tempRuntimeRoot "*") $publishRuntimeRoot -Recurse -Force
-
-if (-not (Test-Path (Join-Path $publishRuntimeRoot "SuperEagleEye.exe")))
-{
-    throw "Executable was not produced: SuperEagleEye.exe"
-}
-
-if (Test-Path $packageRoot)
-{
-    Remove-Item -LiteralPath $packageRoot -Recurse -Force
-}
-
-$packageRuntimeRoot = Join-Path $packageRoot $distFolderName
-New-Item -ItemType Directory -Path $packageRuntimeRoot -Force | Out-Null
-Copy-Item (Join-Path $tempRuntimeRoot "*") $packageRuntimeRoot -Recurse -Force
-
-if (Test-Path $archivePath)
-{
-    Remove-Item -LiteralPath $archivePath -Force
-}
-
-Invoke-Step -Command {
-    py -3 -m uv run python -c "import sys; from pathlib import Path; import py7zr; archive = Path(sys.argv[1]); source = Path(sys.argv[2]); z = py7zr.SevenZipFile(archive, 'w', filters=[{'id': py7zr.FILTER_COPY}]); z.writeall(source, arcname=source.name); z.close()" $archivePath $packageRuntimeRoot
-} -ErrorMessage "Failed to create 7z package"
-
-if (-not (Test-Path $archivePath))
-{
-    throw "7z package was not produced: $archiveName"
-}
-
-Pop-Location
-

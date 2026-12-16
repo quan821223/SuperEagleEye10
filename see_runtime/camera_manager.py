@@ -1127,8 +1127,22 @@ class CameraManager:
             if self._windows_device_signature(windows_devices) != self.last_windows_device_snapshot:
                 self._refresh_discovery_locked(windows_devices)
             cameras = [session.status() for session in self.sessions.values()]
-        LOGGER.info("camera_list_cameras count=%s", len(cameras))
+        LOGGER.debug("camera_list_cameras count=%s", len(cameras))
         return cameras
+
+    def dashboard_cameras(self) -> List[Dict[str, object]]:
+        """Read the current slots without triggering another hardware scan."""
+        with acquired_lock(self.lock, MANAGER_LOCK_TIMEOUT_SEC, "CAMERA_BUSY", "Camera manager is busy"):
+            return [
+                self.sessions[camera_id].status() if camera_id in self.sessions else {
+                    "camera_id": camera_id,
+                    "friendly_name": descriptor.friendly_name,
+                    "connected": descriptor.connected,
+                    "opened": False,
+                    "recording": False,
+                }
+                for camera_id, descriptor in self.logical_slots.items()
+            ]
 
     def _list_devices_locked(self) -> List[Dict[str, object]]:
         bound_device_indexes = {
@@ -1170,7 +1184,7 @@ class CameraManager:
             if self._windows_device_signature(windows_devices) != self.last_windows_device_snapshot:
                 self._refresh_discovery_locked(windows_devices)
             devices = self._list_devices_locked()
-        LOGGER.info("camera_list_devices count=%s", len(devices))
+        LOGGER.debug("camera_list_devices count=%s", len(devices))
         return devices
 
     def shutdown(self) -> None:
